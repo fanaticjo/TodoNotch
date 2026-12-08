@@ -4,83 +4,102 @@ import TodoCore
 struct NotchView: View {
     @EnvironmentObject private var store: Store
     @State private var title = ""
-    @State private var due = Date().addingTimeInterval(3600)
+    @State private var time = Date().addingTimeInterval(3600)
+
+    // Must stay shorter than the delay before NotchController shrinks the panel.
+    private let motion = Animation.smooth(duration: 0.35)
 
     var body: some View {
         let today = store.todos.today(now: store.now)
-        let open = today.filter { !$0.done }
+        let size = store.expanded ? store.expandedSize : store.collapsedSize
+        let radius: CGFloat = store.expanded ? 20 : 9
 
-        VStack(spacing: 0) {
-            // Sits beside the notch: open count on the left, next alarm on the right.
-            HStack {
-                Label("\(open.count)", systemImage: "checklist")
-                Spacer(minLength: store.notch.width)
-                if let next = open.first {
-                    Text(next.due, style: .time)
-                        .foregroundStyle(next.due <= store.now ? Color.orange : Color.white)
-                }
-            }
-            .font(.system(size: 11, weight: .medium))
-            .padding(.horizontal, 8)
-            .frame(height: store.notch.height)
-
-            if store.expanded {
-                VStack(spacing: 10) {
-                    if today.isEmpty {
-                        Text("Nothing for today").foregroundStyle(Color.gray)
-                        Spacer()
-                    } else {
-                        ScrollView {
-                            VStack(spacing: 8) { ForEach(today) { row($0) } }
-                        }
-                    }
-                    HStack {
-                        TextField("New todo", text: $title)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit(add)
-                        DatePicker("", selection: $due, displayedComponents: [.date, .hourAndMinute])
-                            .datePickerStyle(.stepperField)
-                            .labelsHidden()
-                            .fixedSize()
-                        Button(action: add) { Image(systemName: "plus.circle.fill") }
-                            .buttonStyle(.plain)
-                    }
-                    Button("Quit") { NSApp.terminate(nil) }
-                        .buttonStyle(.plain)
-                        .font(.caption)
-                        .foregroundStyle(Color.gray)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-                .padding(12)
-            }
+        // Both layers keep their full size; the black shape grows and shrinks over them.
+        ZStack(alignment: .top) {
+            header(today.filter { !$0.done })
+                .frame(width: store.collapsedSize.width, height: store.notch.height)
+            content(today)
+                .frame(width: store.expandedSize.width, height: store.expandedSize.height - store.notch.height)
+                .padding(.top, store.notch.height)
+                .opacity(store.expanded ? 1 : 0)
+                .allowsHitTesting(store.expanded)
         }
-        .foregroundStyle(Color.white)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea() // the panel deliberately sits in the notch safe area
+        .frame(width: size.width, height: size.height, alignment: .top)
         .background(Color.black)
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12))
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius,
+                                          style: .continuous))
         .contentShape(Rectangle())
         .onHover { store.hovering = $0 }
+        .contextMenu { Button("Quit TodoNotch") { NSApp.terminate(nil) } }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea() // the panel deliberately sits in the notch safe area
+        .animation(motion, value: size)
+        .animation(motion, value: today)
         .onChange(of: store.expanded) { _, open in
-            if open && title.isEmpty { due = Date().addingTimeInterval(3600) }
+            if open && title.isEmpty { time = Date().addingTimeInterval(3600) }
         }
         .environment(\.colorScheme, .dark)
     }
 
+    /// Sits beside the notch: open count on the left, next alarm on the right. Empty when nothing is open.
+    private func header(_ open: [Todo]) -> some View {
+        let ringing = open.first.map { $0.due <= store.now } ?? false
+        return HStack(spacing: 5) {
+            if let next = open.first {
+                Circle().frame(width: 5, height: 5)
+                Text("\(open.count)")
+                Spacer(minLength: store.notch.width)
+                Text(next.due, style: .time)
+            }
+        }
+        .font(.system(size: 11, weight: .medium))
+        .monospacedDigit()
+        .foregroundStyle(ringing ? Color.orange : Color.white.opacity(0.7))
+        .padding(.horizontal, 10)
+    }
+
+    private func content(_ today: [Todo]) -> some View {
+        VStack(spacing: 0) {
+            if today.isEmpty {
+                Text("Nothing for today")
+                    .foregroundStyle(Color.white.opacity(0.35))
+                    .frame(maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) { ForEach(today) { row($0) } }
+                }
+            }
+            Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
+            HStack(spacing: 8) {
+                TextField("New todo", text: $title)
+                    .textFieldStyle(.plain)
+                    .onSubmit(add)
+                DatePicker("", selection: $time, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.field)
+                    .labelsHidden()
+                    .fixedSize()
+            }
+            .frame(height: 36)
+        }
+        .font(.system(size: 13))
+        .foregroundStyle(Color.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+    }
+
     private func row(_ todo: Todo) -> some View {
         let ringing = !todo.done && todo.due <= store.now
-        return HStack(spacing: 8) {
+        return HStack(spacing: 10) {
             Button { store.toggle(todo.id) } label: {
                 Image(systemName: todo.done ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(Color.white.opacity(todo.done ? 0.35 : 0.7))
             }
             .accessibilityLabel(todo.done ? "Mark not done" : "Mark done")
             Text(todo.title)
                 .strikethrough(todo.done)
-                .foregroundStyle(todo.done ? Color.gray : Color.white)
+                .foregroundStyle(Color.white.opacity(todo.done ? 0.35 : 1))
                 .lineLimit(1)
             Spacer()
-            Text(todo.due, style: .time)
-                .foregroundStyle(ringing ? Color.orange : Color.gray)
             if ringing {
                 Menu("Snooze") {
                     ForEach([5, 15, 60], id: \.self) { minutes in
@@ -90,15 +109,23 @@ struct NotchView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
             }
-            Button { store.delete(todo.id) } label: { Image(systemName: "xmark") }
-                .accessibilityLabel("Delete")
+            Text(todo.due, style: .time)
+                .font(.system(size: 11))
+                .monospacedDigit()
+                .foregroundStyle(ringing ? Color.orange : Color.white.opacity(0.4))
         }
         .buttonStyle(.plain)
+        .frame(height: CGFloat(Store.rowHeight))
+        .contentShape(Rectangle())
+        .contextMenu { Button("Delete") { store.delete(todo.id) } }
     }
 
     private func add() {
         let trimmed = title.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
+        // The picker holds a time only: the alarm is the next time the clock shows it.
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
+        let due = Calendar.current.nextDate(after: Date(), matching: parts, matchingPolicy: .nextTime) ?? time
         store.add(title: trimmed, due: due)
         title = ""
     }

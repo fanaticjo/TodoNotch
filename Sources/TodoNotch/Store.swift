@@ -10,6 +10,21 @@ final class Store: ObservableObject {
     /// Size of the physical notch (width 0 on a screen without one).
     @Published var notch = CGSize(width: 0, height: 24)
 
+    /// Just the notch when nothing is open; otherwise a wing on each side for the count and next alarm.
+    var collapsedSize: CGSize {
+        let hasOpen = todos.today(now: now).contains { !$0.done }
+        return CGSize(width: max(notch.width + (hasOpen ? 140 : 0), 140), height: notch.height)
+    }
+
+    /// Grows with the list, up to 6 rows; the view lays out against the same numbers.
+    var expandedSize: CGSize {
+        let rows = min(todos.today(now: now).count, 6)
+        let list = CGFloat(rows == 0 ? 36 : rows * Store.rowHeight)
+        return CGSize(width: max(collapsedSize.width, 340), height: notch.height + list + 50)
+    }
+
+    static let rowHeight = 30
+
     var hovering = false { didSet { refreshExpanded() } }
     /// True while the panel has keyboard focus, so it stays open while you type.
     var pinned = false { didSet { refreshExpanded() } }

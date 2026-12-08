@@ -38,8 +38,10 @@ final class NotchController: NSObject {
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(keyChanged), name: name, object: panel)
         }
-        subscription = store.$expanded.removeDuplicates().receive(on: DispatchQueue.main)
-            .sink { [weak self] expanded in self?.layout(expanded: expanded) }
+        subscription = store.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.layout() }
+        layout()
+        panel.orderFrontRegardless()
     }
 
     @objc private func keyChanged() {
@@ -47,11 +49,11 @@ final class NotchController: NSObject {
     }
 
     @objc private func screensChanged() {
-        layout(expanded: store.expanded)
+        layout()
     }
 
     /// Pins the panel to the top centre of the notched screen, or of the main screen if none has a notch.
-    private func layout(expanded: Bool) {
+    private func layout(collapseFinished: Bool = false) {
         guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main
         else { return }
         let inset = screen.safeAreaInsets.top
@@ -63,14 +65,18 @@ final class NotchController: NSObject {
         let notch = CGSize(width: notchWidth, height: height)
         if store.notch != notch { store.notch = notch }
 
-        let collapsedWidth = notchWidth + 160
-        let size = expanded
-            ? CGSize(width: max(collapsedWidth, 420), height: 340)
-            : CGSize(width: collapsedWidth, height: height)
-        panel.setFrame(
-            NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
-                   width: size.width, height: size.height),
-            display: true)
-        panel.orderFrontRegardless()
+        let size = store.expanded ? store.expandedSize : store.collapsedSize
+        let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
+                           width: size.width, height: size.height)
+        guard frame != panel.frame else { return }
+        if frame.height < panel.frame.height && !collapseFinished {
+            // The view animates inside the panel, so the panel shrinks only after that animation ends.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(400))
+                self?.layout(collapseFinished: true)
+            }
+            return
+        }
+        panel.setFrame(frame, display: true)
     }
 }
