@@ -67,13 +67,18 @@ final class NotchController: NSObject {
         let notch = CGSize(width: notchWidth, height: height)
         if store.notch != notch { store.notch = notch }
 
-        let glow = store.mode == .reminder ? Store.glowMargin : 0
-        let size = CGSize(width: store.size.width + 2 * glow, height: store.size.height + glow)
+        let target = store.mode
+        let glow = target == .reminder ? Store.glowMargin : 0
+        let size = CGSize(width: store.size(target).width + 2 * glow, height: store.size(target).height + glow)
         let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
                            width: size.width, height: size.height)
+        if frame == panel.frame || (frame.height < panel.frame.height && !collapseFinished) {
+            // The panel is big enough for the target shape, so the view can animate to it now.
+            if store.shown != target { store.shown = target }
+        }
         guard frame != panel.frame else { return }
         if frame.height < panel.frame.height && !collapseFinished {
-            // The view animates inside the panel, so the panel shrinks only after that animation ends.
+            // Shrink the panel only after the view's closing animation ends.
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(400))
                 self?.layout(collapseFinished: true)
@@ -81,5 +86,7 @@ final class NotchController: NSObject {
             return
         }
         panel.setFrame(frame, display: true)
+        // Growing: resize first, then let the view animate on the next pass, so the two never overlap.
+        Task { @MainActor [weak self] in self?.layout() }
     }
 }

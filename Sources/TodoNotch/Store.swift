@@ -7,16 +7,18 @@ final class Store: ObservableObject {
     @Published var todos: [Todo] = [] { didSet { save() } }
     @Published var now = Date()
     enum Mode { case collapsed, reminder, list }
+    /// The mode the app wants. NotchController sizes the panel for it.
     @Published private(set) var mode = Mode.collapsed
+    /// The mode the view draws. It trails `mode` so the panel is already big enough when the shape grows.
+    @Published var shown = Mode.collapsed
     /// Todos whose alarm just fired. The reminder card shows only these.
     @Published private(set) var reminding: [UUID] = []
     /// Size of the physical notch (width 0 on a screen without one).
     @Published var notch = CGSize(width: 0, height: 24)
 
-    /// Just the notch when nothing is open; otherwise a wing on each side for the count and next alarm.
+    /// The notch plus a wing on each side for the open count and the next alarm.
     var collapsedSize: CGSize {
-        let hasOpen = todos.today(now: now).contains { !$0.done }
-        return CGSize(width: max(notch.width + (hasOpen ? 140 : 0), 140), height: notch.height)
+        CGSize(width: notch.width + 140, height: notch.height)
     }
 
     var remindingTodos: [Todo] {
@@ -28,8 +30,8 @@ final class Store: ObservableObject {
         return CGSize(width: max(collapsedSize.width, 340), height: notch.height + cards + 8)
     }
 
-    /// Size of the black shape in the current mode.
-    var size: CGSize {
+    /// Size of the black shape in the given mode.
+    func size(_ mode: Mode) -> CGSize {
         switch mode {
         case .collapsed: return collapsedSize
         case .reminder: return reminderSize
@@ -49,7 +51,16 @@ final class Store: ObservableObject {
     /// Clear space the panel keeps around the reminder so its glow is not cut off.
     static let glowMargin: CGFloat = 40
 
-    var hovering = false { didSet { refreshMode() } }
+    var hovering = false {
+        didSet {
+            if hovering { refreshMode(); return }
+            // Resizing the panel under the mouse can report a brief exit; wait before closing.
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(150))
+                self?.refreshMode()
+            }
+        }
+    }
     /// True while the text field has keyboard focus, so the list stays open while you type.
     var pinned = false { didSet { refreshMode() } }
     private var reminderUntil = Date.distantPast

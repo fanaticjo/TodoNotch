@@ -4,7 +4,7 @@ import TodoCore
 struct NotchView: View {
     @EnvironmentObject private var store: Store
     @State private var title = ""
-    @State private var time = Date().addingTimeInterval(3600)
+    @State private var due = Date().addingTimeInterval(3600)
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -12,7 +12,7 @@ struct NotchView: View {
     /// Closing must stay shorter than the delay before NotchController shrinks the panel.
     private var motion: Animation? {
         if reduceMotion { return nil }
-        switch store.mode {
+        switch store.shown {
         case .collapsed: return .easeIn(duration: 0.22)
         case .reminder: return .smooth(duration: 0.5)
         case .list: return .smooth(duration: 0.35)
@@ -21,8 +21,8 @@ struct NotchView: View {
 
     var body: some View {
         let today = store.todos.today(now: store.now)
-        let mode = store.mode
-        let size = store.size
+        let mode = store.shown
+        let size = store.size(mode)
         let top = store.notch.height
         let radius: CGFloat = mode == .collapsed ? 9 : 26
 
@@ -56,7 +56,7 @@ struct NotchView: View {
         .animation(motion, value: size)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: today)
         .onChange(of: mode) { _, mode in
-            if mode == .list && title.isEmpty { time = Date().addingTimeInterval(3600) }
+            if mode == .list && title.isEmpty { due = Date().addingTimeInterval(3600) }
         }
         .environment(\.colorScheme, .dark)
     }
@@ -112,14 +112,14 @@ struct NotchView: View {
         .buttonStyle(.plain)
     }
 
-    /// Sits beside the notch: open count on the left, next alarm on the right. Empty when nothing is open.
+    /// Sits beside the notch: open count on the left, next alarm on the right.
     private func header(_ open: [Todo]) -> some View {
         let ringing = open.first.map { $0.due <= store.now } ?? false
         return HStack(spacing: 5) {
+            Circle().frame(width: 5, height: 5)
+            Text("\(open.count)")
+            Spacer(minLength: store.notch.width)
             if let next = open.first {
-                Circle().frame(width: 5, height: 5)
-                Text("\(open.count)")
-                Spacer(minLength: store.notch.width)
                 Text(next.due, style: .time)
             }
         }
@@ -145,7 +145,7 @@ struct NotchView: View {
                 TextField("New todo", text: $title)
                     .textFieldStyle(.plain)
                     .onSubmit(add)
-                DatePicker("", selection: $time, displayedComponents: .hourAndMinute)
+                DatePicker("", selection: $due, displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.field)
                     .labelsHidden()
                     .fixedSize()
@@ -194,9 +194,6 @@ struct NotchView: View {
     private func add() {
         let trimmed = title.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
-        // The picker holds a time only: the alarm is the next time the clock shows it.
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
-        let due = Calendar.current.nextDate(after: Date(), matching: parts, matchingPolicy: .nextTime) ?? time
         store.add(title: trimmed, due: due)
         title = ""
     }
