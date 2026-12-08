@@ -72,7 +72,8 @@ final class NotchController: NSObject {
         let target = store.mode
         let glow = target == .reminder ? Store.glowMargin : 0
         let size = CGSize(width: store.size(target).width + 2 * glow, height: store.size(target).height + glow)
-        let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
+        let shift = target == .collapsed ? Store.wing / 2 : 0 // the collapsed shape hangs left of the notch
+        let frame = NSRect(x: screen.frame.midX - size.width / 2 - shift, y: screen.frame.maxY - size.height,
                            width: size.width, height: size.height)
         if frame == applied || (frame.height < applied.height && !collapseFinished) {
             // The panel is big enough for the target shape, so the view can animate to it now.
@@ -89,6 +90,7 @@ final class NotchController: NSObject {
         }
         panel.setFrame(frame, display: true)
         applied = frame
+        store.panelIsCollapsed = target == .collapsed
         // Growing: resize first, then let the view animate on the next pass, so the two never overlap.
         Task { @MainActor [weak self] in self?.layout() }
     }

@@ -16,10 +16,16 @@ final class Store: ObservableObject {
     /// Size of the physical notch (width 0 on a screen without one).
     @Published var notch = CGSize(width: 0, height: 24)
 
-    /// The notch plus a wing on each side for the open count and the next alarm.
+    /// The notch plus one small wing on its left for the open count.
+    /// Nothing on the right: menu bar icons sit directly against the notch there.
     var collapsedSize: CGSize {
-        CGSize(width: notch.width + 140, height: notch.height)
+        CGSize(width: notch.width + Store.wing, height: notch.height)
     }
+
+    static let wing: CGFloat = 44
+    /// True while the panel is exactly the collapsed shape (set by NotchController).
+    /// Larger panels are centred on the notch, so the view shifts the collapsed shape left inside them.
+    @Published var panelIsCollapsed = true
 
     var remindingTodos: [Todo] {
         Array(todos.filter { reminding.contains($0.id) }.prefix(3))

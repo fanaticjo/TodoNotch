@@ -30,6 +30,7 @@ struct NotchView: View {
         ZStack(alignment: .top) {
             header(today.filter { !$0.done })
                 .frame(width: store.collapsedSize.width, height: top)
+                .offset(x: mode == .collapsed ? 0 : -Store.wing / 2) // keeps the wing left of the notch
             list(today)
                 .frame(width: store.listSize.width, height: store.listSize.height - top)
                 .padding(.top, top)
@@ -50,6 +51,7 @@ struct NotchView: View {
         .onHover { store.hovering = $0 }
         .contextMenu { Button("Quit TodoNotch") { NSApp.terminate(nil) } }
         .shadow(color: Color.orange.opacity(mode == .reminder ? 0.55 : 0), radius: 14, y: 4)
+        .offset(x: mode == .collapsed && !store.panelIsCollapsed ? -Store.wing / 2 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea() // the panel deliberately sits in the notch safe area
         .animation(motion, value: mode)
@@ -112,16 +114,13 @@ struct NotchView: View {
         .buttonStyle(.plain)
     }
 
-    /// Sits beside the notch: open count on the left, next alarm on the right.
+    /// Sits left of the notch: a dot and the open count, orange while an alarm is ringing.
     private func header(_ open: [Todo]) -> some View {
         let ringing = open.first.map { $0.due <= store.now } ?? false
         return HStack(spacing: 5) {
             Circle().frame(width: 5, height: 5)
             Text("\(open.count)")
             Spacer(minLength: store.notch.width)
-            if let next = open.first {
-                Text(next.due, style: .time)
-            }
         }
         .font(.system(size: 11, weight: .medium))
         .monospacedDigit()
