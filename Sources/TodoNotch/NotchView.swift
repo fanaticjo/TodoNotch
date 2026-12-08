@@ -9,26 +9,38 @@ struct NotchView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Decelerates while opening, accelerates while closing; off when the Mac has Reduce Motion on.
-    /// Must stay shorter than the delay before NotchController shrinks the panel.
+    /// Closing must stay shorter than the delay before NotchController shrinks the panel.
     private var motion: Animation? {
         if reduceMotion { return nil }
-        return store.expanded ? .smooth(duration: 0.35) : .easeIn(duration: 0.22)
+        switch store.mode {
+        case .collapsed: return .easeIn(duration: 0.22)
+        case .reminder: return .smooth(duration: 0.5)
+        case .list: return .smooth(duration: 0.35)
+        }
     }
 
     var body: some View {
         let today = store.todos.today(now: store.now)
-        let size = store.expanded ? store.expandedSize : store.collapsedSize
-        let radius: CGFloat = store.expanded ? 20 : 9
+        let mode = store.mode
+        let size = store.size
+        let top = store.notch.height
+        let radius: CGFloat = mode == .collapsed ? 9 : 26
 
-        // Both layers keep their full size; the black shape grows and shrinks over them.
+        // Every layer keeps its full size; the black shape grows and shrinks over them.
         ZStack(alignment: .top) {
             header(today.filter { !$0.done })
-                .frame(width: store.collapsedSize.width, height: store.notch.height)
-            content(today)
-                .frame(width: store.expandedSize.width, height: store.expandedSize.height - store.notch.height)
-                .padding(.top, store.notch.height)
-                .opacity(store.expanded ? 1 : 0)
-                .allowsHitTesting(store.expanded)
+                .frame(width: store.collapsedSize.width, height: top)
+            list(today)
+                .frame(width: store.listSize.width, height: store.listSize.height - top)
+                .padding(.top, top)
+                .opacity(mode == .list ? 1 : 0)
+                .allowsHitTesting(mode == .list)
+            reminder
+                .frame(width: store.reminderSize.width, height: store.reminderSize.height - top, alignment: .top)
+                .padding(.top, top)
+                .opacity(mode == .reminder ? 1 : 0)
+                .offset(y: mode == .reminder ? 0 : -12) // slides down with the shape
+                .allowsHitTesting(mode == .reminder)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         .background(Color.black)
@@ -37,14 +49,67 @@ struct NotchView: View {
         .contentShape(Rectangle())
         .onHover { store.hovering = $0 }
         .contextMenu { Button("Quit TodoNotch") { NSApp.terminate(nil) } }
+        .shadow(color: Color.orange.opacity(mode == .reminder ? 0.55 : 0), radius: 14, y: 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea() // the panel deliberately sits in the notch safe area
+        .animation(motion, value: mode)
         .animation(motion, value: size)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: today)
-        .onChange(of: store.expanded) { _, open in
-            if open && title.isEmpty { time = Date().addingTimeInterval(3600) }
+        .onChange(of: mode) { _, mode in
+            if mode == .list && title.isEmpty { time = Date().addingTimeInterval(3600) }
         }
         .environment(\.colorScheme, .dark)
+    }
+
+    /// Shown when an alarm fires: only the todos being reminded, with Done and Snooze.
+    private var reminder: some View {
+        VStack(spacing: 0) {
+            ForEach(store.remindingTodos) { todo in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("reminder")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.white.opacity(0.45))
+                    HStack(spacing: 8) {
+                        Circle().fill(Color.orange).frame(width: 7, height: 7)
+                        Text(todo.title)
+                            .font(.system(size: 16, weight: .semibold))
+                            .lineLimit(1)
+                        Spacer()
+                        Text(todo.due, style: .time)
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.white.opacity(0.45))
+                    }
+                    HStack(spacing: 6) {
+                        pill("Done", Color.orange, Color.black) { store.toggle(todo.id) }
+                        Spacer()
+                        Text("snooze")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.white.opacity(0.45))
+                        ForEach([5, 15, 60], id: \.self) { minutes in
+                            pill(minutes == 60 ? "1 h" : "\(minutes) min", Color.white.opacity(0.14), Color.white) {
+                                store.snooze(todo.id, minutes: minutes)
+                            }
+                        }
+                    }
+                }
+                .frame(height: CGFloat(Store.cardHeight))
+            }
+        }
+        .foregroundStyle(Color.white)
+        .padding(.horizontal, 20)
+    }
+
+    private func pill(_ label: String, _ fill: Color, _ text: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(text)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(fill, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     /// Sits beside the notch: open count on the left, next alarm on the right. Empty when nothing is open.
@@ -64,7 +129,7 @@ struct NotchView: View {
         .padding(.horizontal, 10)
     }
 
-    private func content(_ today: [Todo]) -> some View {
+    private func list(_ today: [Todo]) -> some View {
         VStack(spacing: 0) {
             if today.isEmpty {
                 Text("Nothing for today")

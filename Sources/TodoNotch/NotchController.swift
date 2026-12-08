@@ -27,6 +27,8 @@ final class NotchController: NSObject {
         panel.level = .statusBar
         panel.hidesOnDeactivate = false
         panel.isMovable = false
+        // Only the text field takes keyboard focus; clicking Done or Snooze must not.
+        panel.becomesKeyOnlyIfNeeded = true
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         let host = NSHostingView(rootView: NotchView().environmentObject(store))
         host.sizingOptions = []
@@ -65,7 +67,8 @@ final class NotchController: NSObject {
         let notch = CGSize(width: notchWidth, height: height)
         if store.notch != notch { store.notch = notch }
 
-        let size = store.expanded ? store.expandedSize : store.collapsedSize
+        let glow = store.mode == .reminder ? Store.glowMargin : 0
+        let size = CGSize(width: store.size.width + 2 * glow, height: store.size.height + glow)
         let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
                            width: size.width, height: size.height)
         guard frame != panel.frame else { return }

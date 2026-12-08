@@ -6,7 +6,10 @@ import TodoCore
 final class Store: ObservableObject {
     @Published var todos: [Todo] = [] { didSet { save() } }
     @Published var now = Date()
-    @Published private(set) var expanded = false
+    enum Mode { case collapsed, reminder, list }
+    @Published private(set) var mode = Mode.collapsed
+    /// Todos whose alarm just fired. The reminder card shows only these.
+    @Published private(set) var reminding: [UUID] = []
     /// Size of the physical notch (width 0 on a screen without one).
     @Published var notch = CGSize(width: 0, height: 24)
 
@@ -16,19 +19,40 @@ final class Store: ObservableObject {
         return CGSize(width: max(notch.width + (hasOpen ? 140 : 0), 140), height: notch.height)
     }
 
+    var remindingTodos: [Todo] {
+        Array(todos.filter { reminding.contains($0.id) }.prefix(3))
+    }
+
+    var reminderSize: CGSize {
+        let cards = CGFloat(max(remindingTodos.count, 1) * Store.cardHeight)
+        return CGSize(width: max(collapsedSize.width, 340), height: notch.height + cards + 8)
+    }
+
+    /// Size of the black shape in the current mode.
+    var size: CGSize {
+        switch mode {
+        case .collapsed: return collapsedSize
+        case .reminder: return reminderSize
+        case .list: return listSize
+        }
+    }
+
     /// Grows with the list, up to 6 rows; the view lays out against the same numbers.
-    var expandedSize: CGSize {
+    var listSize: CGSize {
         let rows = min(todos.today(now: now).count, 6)
         let list = CGFloat(rows == 0 ? 36 : rows * Store.rowHeight)
         return CGSize(width: max(collapsedSize.width, 340), height: notch.height + list + 50)
     }
 
     static let rowHeight = 30
+    static let cardHeight = 86
+    /// Clear space the panel keeps around the reminder so its glow is not cut off.
+    static let glowMargin: CGFloat = 40
 
-    var hovering = false { didSet { refreshExpanded() } }
-    /// True while the panel has keyboard focus, so it stays open while you type.
-    var pinned = false { didSet { refreshExpanded() } }
-    private var nudgeShownUntil = Date.distantPast
+    var hovering = false { didSet { refreshMode() } }
+    /// True while the text field has keyboard focus, so the list stays open while you type.
+    var pinned = false { didSet { refreshMode() } }
+    private var reminderUntil = Date.distantPast
 
     private let file: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -60,14 +84,17 @@ final class Store: ObservableObject {
 
     func toggle(_ id: UUID) {
         update(id) { $0.done.toggle() }
+        dismissReminder(id)
     }
 
     func snooze(_ id: UUID, minutes: Int) {
         update(id) { $0.snooze(minutes: minutes, now: Date()) }
+        dismissReminder(id)
     }
 
     func delete(_ id: UUID) {
         todos.removeAll { $0.id == id }
+        dismissReminder(id)
     }
 
     private func update(_ id: UUID, _ change: (inout Todo) -> Void) {
@@ -75,20 +102,32 @@ final class Store: ObservableObject {
         change(&todos[i])
     }
 
+    private func dismissReminder(_ id: UUID) {
+        reminding.removeAll { $0 == id }
+        refreshMode()
+    }
+
     private func tick() {
         now = Date()
         var copy = todos
-        if !copy.fireNudges(now: now).isEmpty {
+        let fired = copy.fireNudges(now: now)
+        if !fired.isEmpty {
             todos = copy
-            nudgeShownUntil = now.addingTimeInterval(20)
+            reminding = fired.map(\.id)
+            reminderUntil = now.addingTimeInterval(20)
             NSSound(named: "Glass")?.play()
         }
-        refreshExpanded()
+        refreshMode()
     }
 
-    private func refreshExpanded() {
-        let value = hovering || pinned || Date() < nudgeShownUntil
-        if value != expanded { expanded = value }
+    private func refreshMode() {
+        // An unanswered reminder closes after 20 s, but not while the mouse is on it.
+        if !reminding.isEmpty && !hovering && Date() >= reminderUntil { reminding = [] }
+        let value: Mode
+        if pinned { value = .list } // do not pull the form away mid-typing
+        else if !reminding.isEmpty { value = .reminder }
+        else { value = hovering ? .list : .collapsed }
+        if value != mode { mode = value }
     }
 
     private func save() {
