@@ -5,13 +5,16 @@ public let nudgeInterval: TimeInterval = 5 * 60
 public struct Todo: Codable, Identifiable, Equatable {
     public var id = UUID()
     public var title: String
+    /// Optional so todos saved before this field existed still load.
+    public var details: String?
     public var due: Date
     public var done = false
     /// When the alarm fires next. Starts at `due`; each nudge and each snooze moves it.
     public var nextNudge: Date
 
-    public init(title: String, due: Date) {
+    public init(title: String, details: String? = nil, due: Date) {
         self.title = title
+        self.details = details
         self.due = due
         self.nextNudge = due
     }

@@ -4,6 +4,7 @@ import TodoCore
 struct NotchView: View {
     @EnvironmentObject private var store: Store
     @State private var title = ""
+    @State private var details = ""
     @State private var due = Date().addingTimeInterval(3600)
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -82,6 +83,12 @@ struct NotchView: View {
                             .monospacedDigit()
                             .foregroundStyle(Color.white.opacity(0.45))
                     }
+                    if let details = todo.details {
+                        Text(details)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.white.opacity(0.6))
+                            .lineLimit(1)
+                    }
                     HStack(spacing: 6) {
                         pill("Done", Color.orange, Color.black) { store.toggle(todo.id) }
                         Spacer()
@@ -95,7 +102,7 @@ struct NotchView: View {
                         }
                     }
                 }
-                .frame(height: CGFloat(Store.cardHeight))
+                .frame(height: Store.cardHeight(todo))
             }
         }
         .foregroundStyle(Color.white)
@@ -150,6 +157,12 @@ struct NotchView: View {
                     .fixedSize()
             }
             .frame(height: 36)
+            TextField("Details (optional)", text: $details)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.white.opacity(0.7))
+                .onSubmit(add)
+                .frame(height: 28)
         }
         .font(.system(size: 13))
         .foregroundStyle(Color.white)
@@ -169,6 +182,14 @@ struct NotchView: View {
                 .strikethrough(todo.done)
                 .foregroundStyle(Color.white.opacity(todo.done ? 0.35 : 1))
                 .lineLimit(1)
+                .layoutPriority(1)
+            if let details = todo.details {
+                Text(details)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.white.opacity(0.4))
+                    .lineLimit(1)
+                    .help(details) // full text on hover
+            }
             Spacer()
             if ringing {
                 Menu("Snooze") {
@@ -193,7 +214,9 @@ struct NotchView: View {
     private func add() {
         let trimmed = title.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
-        store.add(title: trimmed, due: due)
+        let note = details.trimmingCharacters(in: .whitespaces)
+        store.add(title: trimmed, details: note.isEmpty ? nil : note, due: due)
         title = ""
+        details = ""
     }
 }

@@ -33,4 +33,11 @@ final class NudgeTests: XCTestCase {
         ]
         XCTAssertEqual(todos.today(now: now, calendar: calendar).map(\.title), ["open yesterday", "later today"])
     }
+
+    func testTodosSavedBeforeDetailsExistedStillLoad() throws {
+        let old = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","title":"a","due":0,"done":false,"nextNudge":0}]"#
+        let todos = try JSONDecoder().decode([Todo].self, from: Data(old.utf8))
+        XCTAssertEqual(todos.first?.title, "a")
+        XCTAssertNil(todos.first?.details)
+    }
 }

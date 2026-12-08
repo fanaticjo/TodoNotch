@@ -32,7 +32,7 @@ final class Store: ObservableObject {
     }
 
     var reminderSize: CGSize {
-        let cards = CGFloat(max(remindingTodos.count, 1) * Store.cardHeight)
+        let cards = max(remindingTodos.map(Store.cardHeight).reduce(0, +), Store.cardHeight(nil))
         return CGSize(width: max(collapsedSize.width, 340), height: notch.height + cards + 8)
     }
 
@@ -49,11 +49,14 @@ final class Store: ObservableObject {
     var listSize: CGSize {
         let rows = min(todos.today(now: now).count, 6)
         let list = CGFloat(rows == 0 ? 36 : rows * Store.rowHeight)
-        return CGSize(width: max(collapsedSize.width, 340), height: notch.height + list + 50)
+        return CGSize(width: max(collapsedSize.width, 340), height: notch.height + list + 78)
     }
 
     static let rowHeight = 30
-    static let cardHeight = 86
+    /// A reminder card is one line taller when the todo has details.
+    static func cardHeight(_ todo: Todo?) -> CGFloat {
+        todo?.details == nil ? 86 : 104
+    }
     /// Clear space the panel keeps around the reminder so its glow is not cut off.
     static let glowMargin: CGFloat = 40
 
@@ -95,8 +98,8 @@ final class Store: ObservableObject {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    func add(title: String, due: Date) {
-        todos.append(Todo(title: title, due: due))
+    func add(title: String, details: String?, due: Date) {
+        todos.append(Todo(title: title, details: details, due: due))
     }
 
     func toggle(_ id: UUID) {
