@@ -4,7 +4,7 @@ Your Mac's notch, now a to-do list that won't let you forget.
 
 ![TodoNotch demo](docs/demo.gif)
 
-[Watch the 20-second video with sound](docs/todonotch.mp4)
+[Website](https://fanaticjo.github.io/TodoNotch/) · [Watch the 20-second video with sound](https://fanaticjo.github.io/TodoNotch/)
 
 TodoNotch puts today's to-dos in the MacBook notch. There is no window and no Dock icon. When a to-do is due, a reminder drops down from the notch with a chime and keeps nudging you every 5 minutes until you mark it done or snooze it.
 
