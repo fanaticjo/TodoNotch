@@ -6,8 +6,14 @@ struct NotchView: View {
     @State private var title = ""
     @State private var time = Date().addingTimeInterval(3600)
 
-    // Must stay shorter than the delay before NotchController shrinks the panel.
-    private let motion = Animation.smooth(duration: 0.35)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Decelerates while opening, accelerates while closing; off when the Mac has Reduce Motion on.
+    /// Must stay shorter than the delay before NotchController shrinks the panel.
+    private var motion: Animation? {
+        if reduceMotion { return nil }
+        return store.expanded ? .smooth(duration: 0.35) : .easeIn(duration: 0.22)
+    }
 
     var body: some View {
         let today = store.todos.today(now: store.now)
@@ -34,7 +40,7 @@ struct NotchView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea() // the panel deliberately sits in the notch safe area
         .animation(motion, value: size)
-        .animation(motion, value: today)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: today)
         .onChange(of: store.expanded) { _, open in
             if open && title.isEmpty { time = Date().addingTimeInterval(3600) }
         }
