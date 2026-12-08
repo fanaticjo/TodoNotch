@@ -125,7 +125,7 @@ struct NotchView: View {
         .font(.system(size: 11, weight: .medium))
         .monospacedDigit()
         .foregroundStyle(ringing ? Color.orange : Color.white.opacity(0.7))
-        .padding(.horizontal, 10)
+        .padding(.leading, 10)
     }
 
     private func list(_ today: [Todo]) -> some View {
