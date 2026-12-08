@@ -14,6 +14,8 @@ final class NotchController: NSObject {
     private let store: Store
     private let panel: NotchPanel
     private var subscription: AnyCancellable?
+    /// The frame last requested. Compared instead of panel.frame, which AppKit may round.
+    private var applied = NSRect.zero
 
     init(store: Store) {
         self.store = store
@@ -72,12 +74,12 @@ final class NotchController: NSObject {
         let size = CGSize(width: store.size(target).width + 2 * glow, height: store.size(target).height + glow)
         let frame = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
                            width: size.width, height: size.height)
-        if frame == panel.frame || (frame.height < panel.frame.height && !collapseFinished) {
+        if frame == applied || (frame.height < applied.height && !collapseFinished) {
             // The panel is big enough for the target shape, so the view can animate to it now.
             if store.shown != target { store.shown = target }
         }
-        guard frame != panel.frame else { return }
-        if frame.height < panel.frame.height && !collapseFinished {
+        guard frame != applied else { return }
+        if frame.height < applied.height && !collapseFinished {
             // Shrink the panel only after the view's closing animation ends.
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(400))
@@ -86,6 +88,7 @@ final class NotchController: NSObject {
             return
         }
         panel.setFrame(frame, display: true)
+        applied = frame
         // Growing: resize first, then let the view animate on the next pass, so the two never overlap.
         Task { @MainActor [weak self] in self?.layout() }
     }
