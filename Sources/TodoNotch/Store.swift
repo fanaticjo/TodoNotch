@@ -53,9 +53,9 @@ final class Store: ObservableObject {
     }
 
     static let rowHeight = 30
-    /// A reminder card is one line taller when the todo has details.
+    /// A reminder card is two lines taller when the todo has details.
     static func cardHeight(_ todo: Todo?) -> CGFloat {
-        todo?.details == nil ? 86 : 104
+        todo?.details == nil ? 86 : 124
     }
     /// Clear space the panel keeps around the reminder so its glow is not cut off.
     static let glowMargin: CGFloat = 40

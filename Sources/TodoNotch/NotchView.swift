@@ -84,10 +84,11 @@ struct NotchView: View {
                             .foregroundStyle(Color.white.opacity(0.45))
                     }
                     if let details = todo.details {
-                        Text(details)
+                        Text(linked(details))
                             .font(.system(size: 12))
                             .foregroundStyle(Color.white.opacity(0.6))
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .frame(height: 32, alignment: .top)
                     }
                     HStack(spacing: 6) {
                         pill("Done", Color.orange, Color.black) { store.toggle(todo.id) }
@@ -157,7 +158,7 @@ struct NotchView: View {
                     .fixedSize()
             }
             .frame(height: 36)
-            TextField("Details (optional)", text: $details)
+            TextField("Description, link or email (optional)", text: $details)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .foregroundStyle(Color.white.opacity(0.7))
@@ -184,7 +185,7 @@ struct NotchView: View {
                 .lineLimit(1)
                 .layoutPriority(1)
             if let details = todo.details {
-                Text(details)
+                Text(linked(details))
                     .font(.system(size: 11))
                     .foregroundStyle(Color.white.opacity(0.4))
                     .lineLimit(1)
@@ -209,6 +210,20 @@ struct NotchView: View {
         .frame(height: CGFloat(Store.rowHeight))
         .contentShape(Rectangle())
         .contextMenu { Button("Delete") { store.delete(todo.id) } }
+    }
+
+    /// Turns URLs and email addresses in the details into clickable links.
+    private func linked(_ text: String) -> AttributedString {
+        var result = AttributedString(text)
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        else { return result }
+        for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let url = match.url, let range = Range<AttributedString.Index>(match.range, in: result)
+            else { continue }
+            result[range].link = url
+            result[range].underlineStyle = .single
+        }
+        return result
     }
 
     private func add() {

@@ -1,6 +1,6 @@
 # TodoNotch
 
-A macOS todo list that lives in the notch. Hover over the notch to see today's todos and add new ones.
+A macOS todo list that lives in the notch. Hover over the notch to see today's todos and add new ones, each with an optional description; links and email addresses in it are clickable.
 Each todo has an alarm date and time. When the alarm is due, a reminder card for that todo drops down from the notch with a sound, and repeats every
 5 minutes until you mark the todo done or snooze it (5, 15 or 60 minutes). Right-click a todo to delete it, or the panel to quit.
 
